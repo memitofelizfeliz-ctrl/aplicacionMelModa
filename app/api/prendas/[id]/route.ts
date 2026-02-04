@@ -1,9 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { createAdminClient, createClient } from '@/lib/supabase/server'
-import type { PrendaInventario, PrendaTalla } from '@/types/prendas' 
+import { createAdminClient } from '@/lib/supabase/server'
+import type { PrendaInventario, PrendaTalla } from '@/types/prendas'
+import { isValidUUID } from '@/lib/utils'
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
-  const { id } = params
+async function getIdFromParams(params: Promise<{ id: string }>): Promise<string | null> {
+  const { id } = await params
+  return isValidUUID(id) ? id : null
+}
+
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const id = await getIdFromParams(params)
+  if (!id) return NextResponse.json({ error: 'ID de prenda inválido o faltante' }, { status: 400 })
   const supabase = await createAdminClient()
   const { data, error } = await supabase.from('prendas_inventario').select('*, prendas_tallas(*)').eq('id', id).limit(1).single()
   if (error) return NextResponse.json({ error: error.message }, { status: 404 })
@@ -34,9 +41,10 @@ async function isAdmin(request: Request) {
   return Boolean(user && (isAdmin === true || isAdmin === 'true'))
 }
 
-export async function PUT(request: Request, { params }: { params: { id: string } }) {
+export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!(await isAdmin(request))) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
-  const { id } = params
+  const id = await getIdFromParams(params)
+  if (!id) return NextResponse.json({ error: 'ID de prenda inválido o faltante' }, { status: 400 })
   const body = (await request.json()) as Partial<PrendaInventario> & { tallas?: PrendaTalla[] }
   const { tallas, ...prendaPayload } = body
   const adminClient = await createAdminClient()
@@ -71,9 +79,10 @@ export async function PUT(request: Request, { params }: { params: { id: string }
   return NextResponse.json({ ok: true })
 }
 
-export async function DELETE(request: Request, { params }: { params: { id: string } }) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!(await isAdmin(request))) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
-  const { id } = params
+  const id = await getIdFromParams(params)
+  if (!id) return NextResponse.json({ error: 'ID de prenda inválido o faltante' }, { status: 400 })
   const adminClient = await createAdminClient()
   const { error } = await adminClient.from('prendas_inventario').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })

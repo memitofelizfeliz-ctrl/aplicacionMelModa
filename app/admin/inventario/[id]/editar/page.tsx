@@ -2,10 +2,12 @@ import React from 'react'
 import AdminInventoryForm from '@/components/admin-inventory-form'
 import { getPrendaById } from '@/lib/inventory'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { isValidUUID } from '@/lib/utils'
 
-export default async function EditPrendaPage({ params }: { params: { id: string } }) {
-  const prenda = await getPrendaById(params.id, { admin: true })
-
+export default async function EditPrendaPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  if (!isValidUUID(id)) return <div>Prenda no encontrada</div>
+  const prenda = await getPrendaById(id, { admin: true })
   if (!prenda) return <div>Prenda no encontrada</div>
 
   return (

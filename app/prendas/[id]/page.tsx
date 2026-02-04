@@ -10,8 +10,9 @@ function hasValue(value: any): boolean {
   return true
 }
 
-export default async function PrendaDetail({ params }: { params: { id: string } }) {
-  const prenda = (await getPrendaById(params.id)) as PrendaInventario | null
+export default async function PrendaDetail({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const prenda = (await getPrendaById(id)) as PrendaInventario | null
   if (!prenda) return <div>Prenda no encontrada</div>
 
   return (

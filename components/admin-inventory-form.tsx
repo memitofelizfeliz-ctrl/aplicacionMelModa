@@ -1,8 +1,9 @@
 "use client"
 
-import React, { useState } from 'react'
+import React, { useState, useRef } from 'react'
+import { upload } from '@vercel/blob/client'
 import type { PrendaInventario, PrendaTalla } from '@/types/prendas'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Card, CardContent, CardHeader } from '@/components/ui/card' 
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -84,22 +85,56 @@ export default function AdminInventoryForm({ initialData, onSaved }: { initialDa
 
   const [selectedTallases, setSelectedTallases] = useState<string[]>(() => (initialData?.tallas ?? []).map((t) => t.talla))
 
-  function toggleTalla(talla: string) {
-    setSelectedTallases((prev) => {
-      if (prev.includes(talla)) {
-        // remove talla and its measurements
-        setForm((f) => ({ ...f, tallas: (f.tallas || []).filter((x: LocalTalla) => x.talla !== talla) }))
-        return prev.filter((s) => s !== talla)
-      }
-      // add talla with empty measurements (not 0)
-      setForm((f) => {
-        // prevent duplicates
-        if ((f.tallas || []).some((x) => x.talla === talla)) return f
-        return { ...f, tallas: [...(f.tallas || []), { talla, talla_mx: talla, busto_cm: '', cintura_cm: '', largo_cm: '' }] }
+// File input ref and upload state for Vercel Blob
+const fileInputRef = useRef<HTMLInputElement | null>(null)
+const [uploadingImages, setUploadingImages] = useState(false)
+
+async function handleFileInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+  const files = e.target.files
+  if (!files || files.length === 0) return
+  setUploadingImages(true)
+
+  try {
+    const uploadPromises = Array.from(files).map(async (file) => {
+      // Validate content type and size on client-side as an extra guard
+      const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+      if (!allowed.includes(file.type)) throw new Error('Tipo de archivo no soportado')
+      if (file.size > 10 * 1024 * 1024) throw new Error('Archivo excede 10MB')
+
+      const blob = await upload(file.name, file, {
+        access: 'public',
+        handleUploadUrl: '/api/upload'
       })
-      return [...prev, talla]
+      return (blob as any).url
     })
+
+    const urls = await Promise.all(uploadPromises)
+    setForm((f) => ({ ...f, imagenes: [...(f.imagenes || []), ...urls] }))
+  } catch (err: any) {
+    // User-friendly message; no console logs
+    alert(err?.message || 'Error al subir las imágenes. Intenta nuevamente.')
+  } finally {
+    setUploadingImages(false)
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
+}
+
+function toggleTalla(talla: string) {
+  setSelectedTallases((prev) => {
+    if (prev.includes(talla)) {
+      // remove talla and its measurements
+      setForm((f) => ({ ...f, tallas: (f.tallas || []).filter((x: LocalTalla) => x.talla !== talla) }))
+      return prev.filter((s) => s !== talla)
+    }
+    // add talla with empty measurements (not 0)
+    setForm((f) => {
+      // prevent duplicates
+      if ((f.tallas || []).some((x) => x.talla === talla)) return f
+      return { ...f, tallas: [...(f.tallas || []), { talla, talla_mx: talla, busto_cm: '', cintura_cm: '', largo_cm: '' }] }
+    })
+    return [...prev, talla]
+  })
+}
 
   function updateTallaMeasurements(talla: string, field: 'busto_cm' | 'cintura_cm' | 'largo_cm', value: string) {
     const parsed = value === '' ? '' : Number(value)
@@ -351,48 +386,66 @@ export default function AdminInventoryForm({ initialData, onSaved }: { initialDa
         </CardContent>
       </Card>
 
-      {/* Sección 5: Imágenes */}
+      {/* Sección 5: Imágenes — solo estado local; persistencia únicamente al pulsar Guardar */}
       <Card className="bg-muted/5 border border-border rounded-lg">
         <CardHeader className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <ImageIcon className="h-5 w-5 text-muted-foreground" />
             <div>
               <h4 className="text-lg font-semibold">Imágenes</h4>
-              <span className="text-sm text-muted-foreground">Sube URLs públicas o pega enlaces (Vercel Blob)</span>
+              <span className="text-sm text-muted-foreground">Sube URLs públicas o Sube tus imagenes locales</span>
             </div>
           </div>
         </CardHeader>
         <CardContent>
           <div className="space-y-3">
-            {(form.imagenes || []).map((u, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <div className="w-20 h-20 rounded-md overflow-hidden bg-muted flex items-center justify-center text-sm">
-                  {/* Prevent auto-loading the image until user requests preview */}
-                  {u ? (
-                    showPreview[i] ? (
-                      <img src={u} alt={`imagen-${i}`} className="object-cover w-full h-full" />
-                    ) : (
-                      <div className="px-2 text-xs text-muted-foreground">URL lista (<button type="button" className="underline" onClick={() => togglePreview(i)}>Ver</button>)</div>
-                    )
-                  ) : (
-                    'Sin imagen'
-                  )}
-                </div>
-                <Input value={u} onChange={(e) => {
-                  // update local state only; no network calls
-                  const val = e.target.value
-                  // clear preview on change to avoid stale preview
-                  setShowPreview((s) => ({ ...s, [i]: false }))
-                  setForm({ ...form, imagenes: (form.imagenes || []).map((x: string, idx: number) => (idx === i ? val : x)) })
-                }} className="flex-1 border-neutral-300" />
-                <Button variant="outline" onClick={() => setForm({ ...form, imagenes: (form.imagenes || []).filter((_, idx: number) => idx !== i) })}>Quitar</Button>
-              </div>
-            ))}
+            {/* Hidden file input for uploads */}
+            <input ref={fileInputRef} type="file" accept=".png,.jpg,.jpeg,.webp" multiple className="hidden" onChange={handleFileInputChange} />
 
-            <div>
-              <Button variant="secondary" onClick={() => setForm({ ...form, imagenes: [...(form.imagenes || []), ''] })}>Agregar URL</Button>
-              <p className="text-sm text-muted-foreground mt-2">Preferible usar URLs públicas. Máx 10MB por imagen.</p>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="secondary" onClick={() => fileInputRef.current?.click()} disabled={uploadingImages}>{uploadingImages ? 'Subiendo...' : 'Subir imagen'}</Button>
+              <Button type="button" variant="secondary" onClick={() => setForm({ ...form, imagenes: [...(form.imagenes || []), ''] })}>Agregar URL</Button>
             </div>
+
+            <p className="text-sm text-muted-foreground mt-2">Preferible usar URLs públicas. Máx 10MB por imagen.</p>
+
+            {(form.imagenes || []).length === 0 ? (
+              <div className="text-sm text-muted-foreground">Aún no hay imágenes</div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                {(form.imagenes || []).map((u, i) => (
+                  <div key={i} className="border rounded-md overflow-hidden p-2 flex flex-col">
+                    <div className="w-full h-40 bg-muted flex items-center justify-center mb-2 rounded-md overflow-hidden">
+                      {u ? (
+                        showPreview[i] ? (
+                          <img src={u} alt={`imagen-${i}`} className="object-cover w-full h-full" />
+                        ) : (
+                          <div className="px-2 text-xs text-muted-foreground">URL lista (<button type="button" className="underline" onClick={() => togglePreview(i)}>Ver</button>)</div>
+                        )
+                      ) : (
+                        <div className="text-sm text-muted-foreground">Sin imagen</div>
+                      )}
+                    </div>
+
+                    <Input
+                      type="text"
+                      value={u}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setShowPreview((s) => ({ ...s, [i]: false }))
+                        setForm({ ...form, imagenes: (form.imagenes || []).map((x: string, idx: number) => (idx === i ? val : x)) })
+                      }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
+                      className="flex-1 border-neutral-300"
+                    />
+
+                    <div className="flex justify-end mt-2 gap-2">
+                      <Button type="button" variant="outline" onClick={() => setForm({ ...form, imagenes: (form.imagenes || []).filter((_, idx: number) => idx !== i) })}>Quitar</Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

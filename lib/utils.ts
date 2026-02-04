@@ -5,6 +5,12 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isValidUUID(value: unknown): value is string {
+  return typeof value === 'string' && UUID_REGEX.test(value.trim())
+}
+
 // Parse a free-form description block into key/value pairs.
 // Supports multiline values: lines that don't start with a "Key:" are
 // appended to the previous key's value with a newline.
