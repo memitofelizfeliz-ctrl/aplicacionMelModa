@@ -90,32 +90,43 @@ const fileInputRef = useRef<HTMLInputElement | null>(null)
 const [uploadingImages, setUploadingImages] = useState(false)
 
 async function handleFileInputChange(e: React.ChangeEvent<HTMLInputElement>) {
-  const files = e.target.files
-  if (!files || files.length === 0) return
-  setUploadingImages(true)
+  const files = e.target.files;
+  if (!files || files.length === 0) return;
+  setUploadingImages(true);
 
   try {
     const uploadPromises = Array.from(files).map(async (file) => {
       // Validate content type and size on client-side as an extra guard
-      const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
-      if (!allowed.includes(file.type)) throw new Error('Tipo de archivo no soportado')
-      if (file.size > 10 * 1024 * 1024) throw new Error('Archivo excede 10MB')
+      const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+      if (!allowed.includes(file.type)) throw new Error('Tipo de archivo no soportado');
+      if (file.size > 10 * 1024 * 1024) throw new Error('Archivo excede 10MB');
 
       const blob = await upload(file.name, file, {
         access: 'public',
         handleUploadUrl: '/api/upload'
-      })
-      return (blob as any).url
-    })
+      });
+      return (blob as any).url;
+    });
 
-    const urls = await Promise.all(uploadPromises)
+    const urls = await Promise.all(uploadPromises);
     setForm((f) => ({ ...f, imagenes: [...(f.imagenes || []), ...urls] }))
+
+    // Show preview for each uploaded image
+    urls.forEach((url) => {
+      const imgPreview = document.createElement('img');
+      imgPreview.src = url;
+      imgPreview.alt = 'Preview';
+      imgPreview.style.width = '100px';
+      imgPreview.style.height = 'auto';
+      imgPreview.style.margin = '5px';
+      document.getElementById('image-previews')?.appendChild(imgPreview);
+    });
   } catch (err: any) {
     // User-friendly message; no console logs
-    alert(err?.message || 'Error al subir las imágenes. Intenta nuevamente.')
+    alert(err?.message || 'Error al subir las imágenes. Intenta nuevamente.');
   } finally {
-    setUploadingImages(false)
-    if (fileInputRef.current) fileInputRef.current.value = ''
+    setUploadingImages(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   }
 }
 
